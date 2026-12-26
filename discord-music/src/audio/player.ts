@@ -5,6 +5,7 @@ import { UserError } from '@destructwar/discord-control';
 import { AudioPlayerStatus, type AudioPlayer, type AudioResource, StreamType, createAudioPlayer, createAudioResource } from '@discordjs/voice';
 import { childEnvironment } from '../tools.js';
 import type { QueuedTrack } from '../track.js';
+import { keepClock } from './clock.js';
 import type { AudioFile, Downloads } from './downloads.js';
 import { FILTERS, type FilterName, ffmpegArguments, isFilter } from './filters.js';
 import { OpusStream } from './opus.js';
@@ -41,7 +42,7 @@ export interface PlayerSetup { guildId: string; voice: VoiceLink; downloads: Dow
 /** Queue and playback of one bot in one server. Everything that starts audio carries a run number, so a slow start that a skip or stop overtook has no effect. */
 export class Player {
   queue: QueuedTrack[] = []; current: QueuedTrack | undefined; volume: number; filter: FilterName = 'none'; loop: Loop = 'off'; paused = false; closed = false; options: PlayerOptions; notify: PlayerSetup['notify'];
-  private run = 0; private base = 0; private listeners = 0; private failures = 0; private playing: FilterName | undefined; private panel: PanelPlace | undefined; private decoder: Decoder | undefined; private pending: Decoder | undefined; private stream: OpusStream | undefined; private resource: AudioResource | undefined; private timer: NodeJS.Timeout | undefined;
+  private run = 0; private base = 0; private listeners = 0; private failures = 0; private playing: FilterName | undefined; private panel: PanelPlace | undefined; private decoder: Decoder | undefined; private pending: Decoder | undefined; private stream: OpusStream | undefined; private resource: AudioResource | undefined; private timer: NodeJS.Timeout | undefined; private releaseClock: (() => void) | undefined;
   private readonly held = new Map<QueuedTrack, AudioFile>(); private readonly audio: AudioPlayer; readonly voice: VoiceLink;
   constructor(private readonly setup: PlayerSetup) {
     this.options = setup.options; this.notify = setup.notify; this.voice = setup.voice; this.volume = Math.min(this.options.defaultVolume, this.options.maxVolume); this.audio = createAudioPlayer({ behaviors: { maxMissedFrames: 500 } });
@@ -64,7 +65,7 @@ export class Player {
   }
   /** Starts audio at a position. The sound before keeps playing until the new one is ready. */
   private async start(item: QueuedTrack, positionMs: number, type: 'started' | 'filter', details: Omit<PlayerChange, 'type'> = {}): Promise<void> {
-    if (type === 'started') { this.stopSound(); this.base = positionMs; } const run = this.run += 1; const previous = this.decoder; this.current = item; this.schedule(); const { ffmpeg, downloads, stallMs = 30_000 } = this.setup;
+    this.releaseClock ??= keepClock(); if (type === 'started') { this.stopSound(); this.base = positionMs; } const run = this.run += 1; const previous = this.decoder; this.current = item; this.schedule(); const { ffmpeg, downloads, stallMs = 30_000 } = this.setup;
     try {
       const audio = this.hold(item); await audio.started; if (run !== this.run) return;
       const open = () => { this.pending?.stop(); return this.pending = decode({ program: ffmpeg, audio, filter: this.filter, positionMs, folder: downloads.folder, stallMs }); }; let decoder = open();
@@ -89,7 +90,7 @@ export class Player {
   private advance(): void { const item = this.queue.shift(); this.paused = false; if (item) void this.start(item, 0, 'started'); else { this.run += 1; this.base = 0; this.changed('idle'); this.panel = undefined; } }
   private prefetch(): void { if (this.current && this.queue[0] && this.resource) this.hold(this.queue[0]); }
   private stopSound(): void { this.run += 1; this.pending?.stop(); this.decoder?.stop(); this.pending = this.decoder = undefined; this.resource = undefined; this.stream = undefined; this.audio.stop(true); }
-  clear(): void { for (const item of this.held.keys()) this.drop(item); this.queue = []; this.current = undefined; this.stopSound(); this.base = 0; clearTimeout(this.timer); this.timer = undefined; }
+  clear(): void { for (const item of this.held.keys()) this.drop(item); this.queue = []; this.current = undefined; this.stopSound(); this.base = 0; clearTimeout(this.timer); this.timer = undefined; this.releaseClock?.(); this.releaseClock = undefined; }
 
   control(command: ControlAction, by?: string): void {
     const { current: track, resource } = this; if (!track) throw new UserError('Nothing is playing.');
