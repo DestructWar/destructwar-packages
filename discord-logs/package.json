@@ -1,0 +1,71 @@
+{
+  "name": "@destructwar/discord-logs",
+  "version": "0.1.0",
+  "description": "Compact Discord activity logs on official Components V2, with reliable attribution from the audit log.",
+  "keywords": [
+    "discord",
+    "discord.js",
+    "logs",
+    "audit-log",
+    "components-v2"
+  ],
+  "license": "MIT",
+  "author": "DestructWar",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "docs/*.md",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "build": "node ../tools/build.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "prepack": "npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@destructwar/discord-ui": "^0.1.0",
+    "@destructwar/security": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "~7.1.2",
+    "discord.js": "^14.29.0",
+    "@destructwar/components-v3": "https://github.com/DestructWar/discord-components-v3/releases/download/v0.1.0-alpha.1/destructwar-components-v3-0.1.0-alpha.1.tgz"
+  },
+  "peerDependencies": {
+    "discord.js": "^14.22.0"
+  },
+  "homepage": "https://github.com/DestructWar/destructwar-packages/tree/main/discord-logs#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DestructWar/destructwar-packages.git",
+    "directory": "discord-logs"
+  },
+  "bugs": "https://github.com/DestructWar/destructwar-packages/issues"
+}

@@ -1,0 +1,142 @@
+{
+  "name": "@destructwar/icons",
+  "version": "0.1.0",
+  "description": "Original rounded-outline icons as tree-shakeable data, SVG and PNG, with Discord emoji mapping.",
+  "keywords": [
+    "icons",
+    "svg",
+    "png",
+    "discord",
+    "react"
+  ],
+  "license": "MIT",
+  "author": "DestructWar",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./registry": {
+      "import": {
+        "types": "./dist/esm/registry.d.ts",
+        "default": "./dist/esm/registry.js"
+      },
+      "require": {
+        "types": "./dist/cjs/registry.d.ts",
+        "default": "./dist/cjs/registry.js"
+      }
+    },
+    "./png": {
+      "import": {
+        "types": "./dist/esm/png.d.ts",
+        "default": "./dist/esm/png.js"
+      },
+      "require": {
+        "types": "./dist/cjs/png.d.ts",
+        "default": "./dist/cjs/png.js"
+      }
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/esm/react.d.ts",
+        "default": "./dist/esm/react.js"
+      },
+      "require": {
+        "types": "./dist/cjs/react.d.ts",
+        "default": "./dist/cjs/react.js"
+      }
+    },
+    "./element": {
+      "import": {
+        "types": "./dist/esm/element.d.ts",
+        "default": "./dist/esm/element.js"
+      },
+      "require": {
+        "types": "./dist/cjs/element.d.ts",
+        "default": "./dist/cjs/element.js"
+      }
+    },
+    "./discord": {
+      "import": {
+        "types": "./dist/esm/discord.d.ts",
+        "default": "./dist/esm/discord.js"
+      },
+      "require": {
+        "types": "./dist/cjs/discord.d.ts",
+        "default": "./dist/cjs/discord.js"
+      }
+    },
+    "./category/*": {
+      "import": {
+        "types": "./dist/esm/data/*.d.ts",
+        "default": "./dist/esm/data/*.js"
+      },
+      "require": {
+        "types": "./dist/cjs/data/*.d.ts",
+        "default": "./dist/cjs/data/*.js"
+      }
+    },
+    "./assets/*": "./assets/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "docs/*.md",
+    "assets",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "build": "node ../tools/build.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.3.4",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "~7.1.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@resvg/resvg-js": "^2.6.0",
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "@resvg/resvg-js": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "homepage": "https://github.com/DestructWar/destructwar-packages/tree/main/icons#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DestructWar/destructwar-packages.git",
+    "directory": "icons"
+  },
+  "bugs": "https://github.com/DestructWar/destructwar-packages/issues"
+}

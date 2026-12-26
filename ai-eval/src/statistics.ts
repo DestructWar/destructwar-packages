@@ -1,0 +1,5 @@
+export interface Rate { correct: number; total: number; /** From 0 to 1. */ rate: number | null; /** 95% Wilson interval. */ low: number; high: number }
+const round = (value: number) => Math.round(value * 10_000) / 10_000;
+export function rateOf(correct: number, total: number): Rate { if (!total) return { correct, total, rate: null, low: 0, high: 1 }; const z = 1.96; const p = correct / total; const base = 1 + z ** 2 / total; const middle = (p + z ** 2 / (2 * total)) / base; const spread = (z * Math.sqrt((p * (1 - p)) / total + z ** 2 / (4 * total ** 2))) / base; return { correct, total, rate: round(p), low: round(Math.max(0, middle - spread)), high: round(Math.min(1, middle + spread)) }; }
+/** McNemar's exact test, two-sided: `gained` and `lost` are the cases where only one side was right. The chance to see such a difference when both are equally good. */
+export function mcnemar(gained: number, lost: number): number { const n = gained + lost; if (!n) return 1; let term = -n * Math.LN2; let sum = 0; for (let k = 0; k <= Math.min(gained, lost); k += 1) { if (k) term += Math.log((n - k + 1) / k); sum += Math.exp(term); } return round(Math.min(1, 2 * sum)); }

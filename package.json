@@ -1,0 +1,35 @@
+{
+  "name": "destructwar-packages",
+  "private": true,
+  "description": "Development workspace for the independent @destructwar packages.",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "config",
+    "env-guard",
+    "logger",
+    "security",
+    "icons",
+    "discord-ui",
+    "discord-logs",
+    "discord-control",
+    "discord-tickets",
+    "discord-cluster",
+    "terminal",
+    "discord-music",
+    "network",
+    "benchmark",
+    "image",
+    "arabic-nlp",
+    "ai-eval",
+    "prompt-engine",
+    "ai-core"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "verify": "node tools/verify-packages.mjs"
+  },
+  "license": "MIT"
+}

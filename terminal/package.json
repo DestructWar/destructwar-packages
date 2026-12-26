@@ -1,0 +1,62 @@
+{
+  "name": "@destructwar/terminal",
+  "version": "0.1.0",
+  "description": "Menus, prompts, tables, progress and live views for command line programs, with a plain text fallback.",
+  "keywords": [
+    "terminal",
+    "cli",
+    "prompt",
+    "progress",
+    "table"
+  ],
+  "license": "MIT",
+  "author": "DestructWar",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "docs/*.md",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "build": "node ../tools/build.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "prepack": "npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "~7.1.2"
+  },
+  "homepage": "https://github.com/DestructWar/destructwar-packages/tree/main/terminal#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DestructWar/destructwar-packages.git",
+    "directory": "terminal"
+  },
+  "bugs": "https://github.com/DestructWar/destructwar-packages/issues"
+}

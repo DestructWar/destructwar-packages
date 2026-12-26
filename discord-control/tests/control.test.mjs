@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { after, afterEach, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { ChannelType, Client, GatewayIntentBits as I } from 'discord.js';
+import { IconSet, Interface } from '@destructwar/discord-ui';
+import fakes from '../../tools/fake-discord.cjs';
+import { CONTROL_ICONS, Control, Database, UserError, splitArguments } from '../dist/esm/index.js';
+
+let fake, guild, control, client, general, logs, owner, sara, staff, staffRole; const errors = [];
+const settle = async () => { for (let quiet = 0; quiet < 4;) { await sleep(3); await control.logs.flush(); quiet = fake.pending ? 0 : quiet + 1; } };
+before(async () => {
+  fake = new fakes.FakeDiscord(); fake.settle = settle; guild = fake.guild(); fake.member(guild, fake.bot, [fake.role(guild, 'Bot', 50, 'Administrator')]); staffRole = fake.role(guild, 'Staff', 10); const moderator = fake.role(guild, 'Mod', 9, 'ManageMessages');
+  owner = fake.applicationOwner; sara = fake.user({ username: 'sara' }); staff = fake.user({ username: 'staff' }); fake.member(guild, sara); fake.member(guild, staff, [moderator]); general = fake.channel(guild, 'general'); logs = fake.privateChannel(guild, 'logs');
+  client = new Client({ intents: [I.Guilds, I.GuildMessages, I.MessageContent] });
+  control = new Control({ client, ui: new Interface(await IconSet.load(path.join(import.meta.dirname, '../../icons/assets/png'))), database: new Database(':memory:'), limit: { limit: 500, windowMs: 1000 }, overrides: { echo: { aliases: ['ردد'] }, off: { enabled: false } }, onError: (error, details) => errors.push([error.message, details]) });
+  control.settings.define({ id: 'demo', title: 'Demo Settings', icon: 'star', settings: [
+    { key: 'demo.on', label: 'Enabled', icon: 'power', type: 'boolean', default: true }, { key: 'demo.size', label: 'Size', icon: 'text-cursor', type: 'integer', default: 5, min: 1, max: 9 }, { key: 'demo.mode', label: 'Mode', icon: 'star', type: 'choice', default: 'a', options: [{ value: 'a', label: 'First' }, { value: 'b', label: 'Second' }] }, { key: 'demo.channels', label: 'Channels', icon: 'channel', type: 'channels', channels: [ChannelType.GuildText] },
+  ] });
+  control.commands.add({ name: 'echo', aliases: ['repeat'], description: 'Repeats words.', category: 'General', cooldownMs: 700, run: ({ args, reply }) => reply(control.ui.message({ parts: [args.join('+') || 'nothing'] })) }, { name: 'broken', description: 'x', category: 'General', hidden: true, run: () => { throw new Error('secret detail'); } }, { name: 'staffonly', description: 'For staff.', category: 'Staff', access: { level: 'staff' }, run: ({ reply }) => reply(control.ui.message({ parts: ['staff ok'] })) }, { name: 'modonly', description: 'x', category: 'Staff', access: { level: 'owner', permissions: 'ManageMessages' }, run: ({ reply }) => reply(control.ui.message({ parts: ['mod ok'] })) }, { name: 'off', description: 'x', category: 'General', run: () => {} });
+  control.panels.pages.push({ id: 'own', label: 'Own Page', icon: 'star', open: ({ show }) => show({ parts: ['own page'] }) }); fake.connect(client); await sleep(20); client.emit('clientReady', client); await sleep(20);
+  control.settings.set(guild.id, 'logs.channel', logs.id, owner.id); await settle();
+});
+after(async () => { await control.close(); control.database.close(); await client.destroy(); }); afterEach(() => assert.deepEqual(fake.problems, []));
+const say = (user, text) => fake.say(general, user, text); const text = (message) => fake.text(message);
+
+test('the main owner comes from the application', () => assert.equal(control.access.mainOwnerId, owner.id));
+test('commands: arguments, configured alias, cooldown, access, turned off, errors', async () => {
+  assert.deepEqual(splitArguments('a "b c"  d'), ['a', 'b c', 'd']); assert.equal(text(await say(sara, '!echo a "b c"')), 'a+b c'); assert.match(text(await say(sara, '!ECHO x')), /Wait 1 seconds/); await sleep(750); assert.equal(text(await say(sara, '!ردد x')), 'x'); assert.equal(await say(sara, '!repeat x'), undefined, 'the configuration replaced this alias'); assert.equal(await say(sara, '!off'), undefined); assert.equal(await say(sara, 'echo x'), undefined);
+  assert.match(text(await say(sara, '!staffonly')), /Only staff/); assert.equal(text(await say(owner, '!staffonly')), 'staff ok'); control.settings.set(guild.id, 'staff.roles', [staffRole.id], owner.id); guild.members.get(sara.id).roles = [staffRole.id]; fake.dispatch('GUILD_MEMBER_UPDATE', { ...guild.members.get(sara.id), guild_id: guild.id }); assert.equal(text(await say(sara, '!staffonly')), 'staff ok'); assert.match(text(await say(sara, '!modonly')), /Only the owners/); assert.equal(text(await say(staff, '!modonly')), 'mod ok');
+  const answer = text(await say(sara, '!broken')); assert.match(answer, /Something went wrong\. Reference: `[0-9a-f]{8}`/); assert.ok(!answer.includes('secret')); assert.equal(errors.pop()[0], 'secret detail'); assert.throws(() => control.commands.add({ name: 'help', description: '', category: '', run() {} }), /exists twice/);
+});
+test('help shows only what a member can use', async () => {
+  const menu = await say(staff, '!help'); assert.deepEqual(fake.control(menu, 'category').options.map(({ value }) => value), ['General', 'Staff']); await fake.select(staff, menu, 'category', 'Staff'); assert.match(text(menu), /!modonly/); assert.doesNotMatch(text(menu), /staffonly/); await fake.click(staff, menu, '|home'); assert.match(text(menu), /Prefix/); assert.match(text((await fake.interact(sara, menu, { custom_id: fake.control(menu, 'category').custom_id, component_type: 3, values: ['General'] })).answer), /another member/);
+});
+test('settings of every type change through the panel, are checked, stored and logged', async () => {
+  assert.match(text(await say(sara, '!dashboard')), /Only the owners/); const panel = await say(owner, '!dashboard'); logs.messages.length = 0; await fake.select(owner, panel, '|open', 'settings:demo'); assert.match(text(panel), /Demo Settings[\s\S]*Enabled :\*\* On/); await fake.select(owner, panel, '|edit', 'demo.on'); assert.match(text(panel), /Enabled :\*\* Off/);
+  const { answer: modal } = await fake.select(owner, panel, '|edit', 'demo.size'); assert.match(text((await fake.submit(owner, panel, modal, { value: '10' })).answer), /from 1 to 9/); await fake.submit(owner, panel, modal, { value: '7' }); assert.equal(control.settings.get(guild.id, 'demo.size'), 7); await fake.select(owner, panel, '|edit', 'demo.mode'); await fake.select(owner, panel, '|set', 'b'); assert.match(text(panel), /Mode :\*\* Second/); await fake.select(owner, panel, '|edit', 'demo.channels'); await fake.select(owner, panel, '|set', general.id); assert.match(text(panel), new RegExp(`<#${general.id}>`));
+  await fake.click(owner, panel, 'home'); await fake.select(owner, panel, '|open', 'settings:general'); await fake.select(owner, panel, '|edit', 'logs.channel'); await fake.click(owner, panel, 'clear'); assert.equal(control.settings.get(guild.id, 'logs.channel'), null); assert.equal(logs.messages.length, 4); assert.match(text(logs.messages[0]), /Settings Updated\n\*\*Username :\*\* owner/); control.settings.set(guild.id, 'logs.channel', logs.id, owner.id); control.settings.set(guild.id, 'prefix', '?', owner.id); assert.ok(await say(sara, '?help')); assert.throws(() => control.settings.set(guild.id, 'prefix', 'a b', owner.id), UserError); control.settings.set(guild.id, 'prefix', '!', owner.id);
+});
+test('owners: only the main owner changes them, removal asks and works once', async () => {
+  const panel = await say(owner, '!dashboard'); await fake.select(owner, panel, '|open', 'owners'); assert.match(text((await fake.select(owner, panel, 'owner-add', fake.bot.id)).answer), /bot cannot/); await fake.select(owner, panel, 'owner-add', sara.id); assert.match(text(panel), /Owners \(2\)/); const second = await say(sara, '!dashboard'); await fake.select(sara, second, '|open', 'owners'); assert.equal(fake.controls(second).some(({ custom_id: id }) => id.includes('owner-add')), false); assert.match(text((await fake.interact(sara, second, { custom_id: control.router.id('dashboard', sara.id, 'owner-add'), component_type: 5, values: [staff.id], resolved: { users: { [staff.id]: staff } } })).answer), /main owner/);
+  await fake.select(owner, panel, 'owner-remove', sara.id); assert.ok(control.access.isOwner(sara.id)); const confirm = fake.control(panel, 'confirm').custom_id; await fake.click(owner, panel, 'confirm'); assert.ok(!control.access.isOwner(sara.id)); assert.match(text((await fake.interact(owner, panel, { custom_id: confirm, component_type: 2 })).answer), /expired/); assert.match(text((await fake.click(sara, second, 'home')).answer), /Only the owners/, 'an open panel stops working at once');
+});
+test('own pages, diagnostics, restart, profile and server', async () => {
+  const panel = await say(owner, '!dashboard'); await fake.select(owner, panel, '|open', 'page:own'); assert.equal(text(panel), 'own page'); const other = await say(owner, '!dashboard'); await fake.select(owner, other, '|open', 'diagnostics'); assert.match(text(other), /Servers :\*\* 1[\s\S]*Log Channel :\*\* <#/); const restart = await say(owner, '!dashboard'); let asked; control.once('restart', (event) => { asked = event; }); await fake.select(owner, restart, '|open', 'restart'); assert.equal(asked, undefined); await fake.click(owner, restart, 'confirm'); assert.deepEqual(asked, { guildId: guild.id, userId: owner.id });
+  assert.match(text(await say(sara, '!profile')), /Username :\*\* sara[\s\S]*Account Created[\s\S]*Roles \(1\)/); assert.match(text(await say(sara, '!server')), /Members :\*\* 4/);
+});
+test('old panels are switched off, foreign controls are left alone', async () => {
+  const menu = await say(sara, '!help'); await control.router.sweep(Date.now() + 3_600_000); assert.ok(fake.controls(menu).every(({ disabled }) => disabled)); const old = ['help', sara.id, Math.floor(Date.now() / 1000 - 3600).toString(36), 'home'].join('|'); const { answer } = await fake.interact(sara, menu, { custom_id: old, component_type: 2 }); assert.ok(fake.controls(answer).every(({ disabled }) => disabled)); assert.equal((await fake.interact(sara, menu, { custom_id: 'another-library', component_type: 2 })).answers.length, 0);
+});
+test('every icon the framework needs exists', () => { for (const icon of CONTROL_ICONS) assert.ok(control.ui.icons.has(icon), icon); });

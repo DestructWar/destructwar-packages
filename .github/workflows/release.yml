@@ -1,0 +1,36 @@
+name: Release
+# Started by hand only. The "npm" environment should require approval from the owner.
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Folder of the package to publish, for example config.
+        required: true
+      version:
+        description: Version to publish. It must match package.json.
+        required: true
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Check the version
+        env:
+          PACKAGE: ${{ inputs.package }}
+          REQUESTED: ${{ inputs.version }}
+        run: test "$REQUESTED" = "$(node -p "require('./' + process.env.PACKAGE + '/package.json').version")"
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm publish --workspace "./$PACKAGE" --provenance --access public
+        env:
+          PACKAGE: ${{ inputs.package }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

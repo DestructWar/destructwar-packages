@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { Backups, Database } from '../dist/esm/index.js';
+
+const cli = path.join(import.meta.dirname, '../dist/esm/cli.js');
+const folder = async (t) => { const dir = await mkdtemp(path.join(os.tmpdir(), 'control-')); t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })); return dir; };
+const run = (cwd, args, env = {}, file = cli) => new Promise((resolve) => { const { DISCORD_TOKEN: _, ...rest } = process.env; execFile(process.execPath, [file, ...args], { cwd, env: { ...rest, ...env }, timeout: 30_000 }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, out: `${stdout}${stderr}` })); });
+
+test('migrations run once for each module, in order, and refuse a newer database', async (t) => {
+  const file = path.join(await folder(t), 'a.sqlite'); const steps = ['CREATE TABLE a (x)', 'ALTER TABLE a ADD COLUMN y']; let db = new Database(file).migrate('one', steps.slice(0, 1)); db.run('INSERT INTO a VALUES (1)'); db.close(); db = new Database(file).migrate('one', steps).migrate('one', steps).migrate('two', ['CREATE TABLE b (x)']); assert.deepEqual(db.get('SELECT * FROM a'), { x: 1, y: null }); assert.throws(() => db.migrate('one', []), /newer version/); assert.throws(() => db.migrate('three', ['CREATE TABLE c (x); BROKEN']), /syntax/); assert.equal(db.get("SELECT 1 FROM sqlite_master WHERE name = 'c'"), undefined, 'a failed step leaves nothing'); assert.throws(() => db.transaction(() => { db.run('DELETE FROM a'); throw new Error('stop'); }), /stop/); assert.equal(db.all('SELECT * FROM a').length, 1); db.close();
+});
+test('backup, restore, limit and damaged files', async (t) => {
+  const dir = await folder(t); const file = path.join(dir, 'a.sqlite'); let db = new Database(file).migrate('one', ['CREATE TABLE a (x)']); db.run('INSERT INTO a VALUES (1)'); const backups = new Backups(file, path.join(dir, 'b'), 3); const name = await backups.create(); db.run('DELETE FROM a'); backups.prepareRestore(name); db.close(); assert.equal(backups.applyRestore(), name); assert.equal(backups.applyRestore(), undefined); db = new Database(file); assert.equal(db.all('SELECT * FROM a').length, 1); db.close(); assert.equal(backups.list().filter((entry) => entry.name.includes('replaced')).length, 1);
+  assert.throws(() => backups.prepareRestore('../a.sqlite'), /does not exist/); await writeFile(path.join(dir, 'b', 'backup-20260101-000000.sqlite'), 'no database'); assert.throws(() => backups.prepareRestore('backup-20260101-000000.sqlite'));
+});
+test('init creates a folder that is ready, and changes no existing file', async (t) => {
+  const dir = await folder(t); await writeFile(path.join(dir, 'package.json'), '{"name":"mine","dependencies":{}}'); await writeFile(path.join(dir, '.gitignore'), 'node_modules\n'); await writeFile(path.join(dir, 'index.js'), '// mine\n'); const { code, out } = await run(dir, ['init']); assert.equal(code, 0, out); assert.match(out, /kept +index\.js/); assert.equal(await readFile(path.join(dir, 'index.js'), 'utf8'), '// mine\n'); const manifest = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8')); assert.deepEqual([manifest.name, manifest.scripts.start], ['mine', 'node index.js']); assert.match(await readFile(path.join(dir, '.gitignore'), 'utf8'), /^node_modules\n\n\.env\nDatabase\//); assert.ok((await readdir(path.join(dir, 'Icons'))).length >= 19); assert.ok(!(await readFile(path.join(dir, 'config.json'), 'utf8')).includes('token'));
+  const before = await readFile(path.join(dir, 'config.json'), 'utf8'); assert.doesNotMatch((await run(dir, ['init'])).out, /created/); assert.equal(await readFile(path.join(dir, 'config.json'), 'utf8'), before);
+  let result = await run(dir, ['doctor']); assert.equal(result.code, 1); assert.match(result.out, /DISCORD_TOKEN|bot\.token/); result = await run(dir, ['set', 'bot.token=test-value-only', 'bot.prefix=?', 'bot.owners=123456789012345678']); assert.equal(result.code, 0, result.out); assert.ok(!result.out.includes('test-value-only')); assert.match(await readFile(path.join(dir, '.env'), 'utf8'), /DISCORD_TOKEN=test-value-only/); const config = JSON.parse(await readFile(path.join(dir, 'config.json'), 'utf8')); assert.deepEqual(config.bot, { clientId: '', prefix: '?', owners: ['123456789012345678'] }); assert.match((await run(dir, ['doctor'])).out, /Everything is ready/); assert.equal((await run(dir, ['set', 'bot.prefix=too long'])).code, 1);
+});
+test('start: a wrong token ends once with a clear exit code, and the database commands work', async (t) => {
+  const dir = await folder(t); assert.equal((await run(dir, ['init'])).code, 0); assert.equal((await run(dir, ['start'])).code, 78); const { code, out } = await run(dir, ['start'], { DISCORD_TOKEN: 'invalid' }); assert.equal(code, 78, out); assert.match(out, /TokenInvalid/); assert.equal(out.match(/Startup failed/g).length, 1); assert.ok(existsSync(path.join(dir, 'Database', 'bot.sqlite')));
+  const created = await run(dir, ['backup']); const [name] = /backup-[\d-]+\.sqlite/.exec(created.out); assert.match((await run(dir, ['backups'])).out, new RegExp(name)); assert.equal((await run(dir, ['restore', name])).code, 0); assert.match((await run(dir, ['start'], { DISCORD_TOKEN: 'invalid' })).out, /A backup was restored/); assert.match((await run(dir, ['migrate'])).out, /up to date/); assert.equal((await run(dir, ['nonsense'])).code, 1);
+});
+test('a synchronized folder is refused', async (t) => { const dir = path.join(await folder(t), 'OneDrive', 'bot'); await mkdir(dir, { recursive: true }); await run(dir, ['init']); assert.match((await run(dir, ['doctor'], { DISCORD_TOKEN: 'x' })).out, /synchronized/); assert.match((await run(dir, ['start'], { DISCORD_TOKEN: 'x' })).out, /synchronized/); });
