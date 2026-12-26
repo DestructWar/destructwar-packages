@@ -5,7 +5,7 @@ Nineteen TypeScript packages for Node.js 22.12 and later: tools for Discord bots
 They are not on npm yet. To try them, clone this repository:
 
 ```bash
-npm install
+npm ci --ignore-scripts
 npm run build
 npm test
 ```

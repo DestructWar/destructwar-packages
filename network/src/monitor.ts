@@ -18,7 +18,9 @@ export async function monitorStability(target: string, { port = 443, durationMs,
         // The host may have moved to another address.
         address = await resolveHost(host).then((found) => found.address, () => address);
       } else { answered += 1; if (open) { open.to = sample.at; onOutage?.({ ...open }); open = undefined; } lost = []; }
-      const left = Math.min(intervalMs - (performance.now() - start), durationMs - (performance.now() - begin)); if (left > 0) await sleep(left, undefined, { ...(signal && { signal }) });
+      // Timers can end slightly early, so the end is decided here and not by the clock after the pause.
+      const now = performance.now(); const last = begin + durationMs - now; const next = Math.max(0, intervalMs - (now - start)); const done = next >= last - 1;
+      const pause = done ? last : next; if (pause > 0) await sleep(pause, undefined, { ...(signal && { signal }) }); if (done) break;
     }
   } catch (error) { if (!signal?.aborted) throw error; }
   return { ...latencyReport(host, port, startedAt, first.dnsMs, samples), type: 'stability', durationMs: Math.round(performance.now() - begin), outages, availablePercent: total ? Math.round((answered / total) * 1000) / 10 : null, dropped };

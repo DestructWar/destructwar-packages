@@ -3,7 +3,7 @@
 Node.js 22.12 or newer is required.
 
 ```bash
-npm install
+npm ci --ignore-scripts
 npm run build
 npm test
 ```
