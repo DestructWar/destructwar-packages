@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -16,7 +16,7 @@ console.log = console.info = console.warn = console.error = () => {}; let passed
  * This is not a sandbox. The code can still use the network and the processor. Run unknown models in a container.
  */
 export async function runCode(answer: string, { name, checks, timeoutMs = 5000, memoryMb = 128 }: { name: string; checks: readonly CodeCheck[]; timeoutMs?: number; memoryMb?: number }): Promise<CodeResult> {
-  const total = checks.length; const folder = await mkdtemp(path.join(os.tmpdir(), 'eval-')); const code = extractCode(answer); const mark = `${Math.random()}:`;
+  const total = checks.length; const folder = await mkdtemp(path.join(await realpath(os.tmpdir()), 'eval-')); const code = extractCode(answer); const mark = `${Math.random()}:`;
   try {
     // Models often write the function without an export.
     await writeFile(path.join(folder, 'answer.mjs'), /(?:^|[;}\n])\s*export\b/.test(code) ? code : `${code}\nexport { ${/^[\w$]+$/.test(name) ? name : 'missing'} };`); await writeFile(path.join(folder, 'run.mjs'), HARNESS);

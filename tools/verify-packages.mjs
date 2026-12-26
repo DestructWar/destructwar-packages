@@ -8,7 +8,8 @@ const root = path.resolve(import.meta.dirname, '..');
 // Every package of the workspace. Components V3 has its own checks.
 const names = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).workspaces.filter((name) => /^[a-z-]+$/.test(name) && name !== 'discord-components-v3');
 const folder = (name) => path.join(root, name);
-const npmCli = path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
+// npm tells its scripts where it is. Without npm, the place on Windows is used.
+const npmCli = process.env.npm_execpath ?? path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
 const run = (file, args, cwd, allowFailure = false) => new Promise((resolve, reject) => {
   execFile(file, args, { cwd, maxBuffer: 64e6, windowsHide: true }, (error, stdout, stderr) => {
     if (error && !allowFailure) reject(new Error(`${path.basename(file)} ${args.join(' ')}\n${stdout}\n${stderr}`));
@@ -78,7 +79,8 @@ try {
     }),
     check('no personal information in packages or sources', async () => {
       const addresses = Object.values(networkInterfaces()).flat().filter((a) => !a.internal).map((a) => a.address);
-      const words = [userInfo().username, hostname(), homedir(), homedir().replaceAll('\\', '/'), root, ...addresses].filter((word) => word.length > 3).map((word) => word.toLowerCase());
+      // The account and the computer of a CI service are not personal, and their names are ordinary words.
+      const words = [...(process.env.CI ? [] : [userInfo().username, hostname()]), homedir(), homedir().replaceAll('\\', '/'), root, ...addresses].filter((word) => word.length > 3).map((word) => word.toLowerCase());
       const scan = async (base, list) => {
         for (const file of list) {
           const text = (await readFile(path.join(base, file), 'latin1')).toLowerCase();
@@ -87,7 +89,7 @@ try {
         }
       };
       for (const name of names) await scan(path.join(installed, name), await files(name));
-      const sources = (await readdir(root, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => path.relative(root, path.join(e.parentPath, e.name))).filter((file) => /playground[\\/]dist[\\/]/.test(file) || !/(?:^|[\\/])(?:node_modules|dist|assets)[\\/]/.test(file));
+      const sources = (await readdir(root, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => path.relative(root, path.join(e.parentPath, e.name))).filter((file) => /playground[\\/]dist[\\/]/.test(file) || !/(?:^|[\\/])(?:node_modules|dist|assets|\.git)[\\/]/.test(file));
       await scan(root, sources);
     }),
     check('import works for every entry', async () => {
@@ -150,6 +152,7 @@ try {
   await rm(temporary, { recursive: true, force: true, maxRetries: 5 });
 }
 report.passed = failures.length === 0;
+await mkdir(path.join(root, 'reports'), { recursive: true });
 await writeFile(path.join(root, 'reports/verification.json'), `${JSON.stringify(report, null, 2)}\n`);
 console.log(JSON.stringify(report.packages, null, 1));
 for (const failure of failures) console.error(`\n${failure}`);
